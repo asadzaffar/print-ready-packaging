@@ -12,7 +12,8 @@ mm = lambda v: v * 72 / 25.4
 def cmyk(c, m, y, k): return CMYKColor(c, m, y, k)
 def spot(name, c, m, y, k): return CMYKColorSep(c, m, y, k, spotName=name)
 def new_label(path, w, h, bleed_mm=3):
-    b = mm(bleed_mm); W, H = mm(w), mm(h); c = canvas.Canvas(path, pagesize=(W+2*b, H+2*b), enforceColorSpace='SEP_CMYK')
+    b = mm(bleed_mm); W, H = mm(w), mm(h); c = canvas.Canvas(path, pagesize=(W+2*b, H+2*b))  # no enforceColorSpace: it turns dark CMYK mixes into plain black
+   
     c.setTrimBox((b, b, b+W, b+H)); c.setBleedBox((0, 0, W+2*b, H+2*b)); c.translate(b, b); return c
 class _Pen(BasePen):
     def __init__(s, gs, p, x, y, k): super().__init__(gs); s.p = p; s.t = lambda a: (x+a[0]*k, y+a[1]*k)
@@ -66,3 +67,20 @@ def photo(c, img, x, y, w, h, cmyk_icc='/usr/share/color/icc/ghostscript/default
     reg = c._doc.getXObjectName(n); o = x_obj(q, '/DeviceCMYK', ex); c._setXObjects(o); c._doc.Reference(o, reg); c._doc.addForm(n, o)
     c._formsinuse.append(n); c._currentPageHasImages = 1; c.saveState(); c._code.append(f'{w:.3f} 0 0 {h:.3f} {x:.3f} {y:.3f} cm /{reg} Do'); c.restoreState()
     return round(min(q.width/w, q.height/h)*72)
+def trace_black(c, dark, x, y, px, scale=8):
+    """Turn black text or line art from a picture into crisp 100% K vectors, same shapes, no font needed.
+    dark = 2-D float array, 0 paper .. 1 full black (CMYK art: K/255, or total ink / its peak). x, y = TOP-left in points, px = points per pixel.
+    Only for solid black art of about 300 ppi. Fine grey detail or photos: keep as an image."""
+    import subprocess, tempfile, os, cv2, pikepdf
+    m = cv2.resize(dark.clip(0, 1).astype('float32'), None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC) > .5; h, w = m.shape; o = []
+    with tempfile.TemporaryDirectory() as t:
+        Image.fromarray(~m).save(t+'/a.pbm'); subprocess.run(['potrace', '-b', 'pdf', '-t', '6', '-O', '0.3', '-c', '-r', '72', t+'/a.pbm', '-o', t+'/a.pdf'], check=True)
+        with pikepdf.open(t+'/a.pdf') as p:
+            for a, op in pikepdf.parse_content_stream(p.pages[0]):
+                if str(op) not in ('rg', 'RG', 'g', 'G', 'k', 'K'): o.append(' '.join(map(str, a)) + f' {op}')
+    c._code.append(f'q {px/scale} 0 0 {px/scale} {x} {y-h*px/scale} cm 0 0 0 1 k\n' + '\n'.join(o) + '\nQ')
+def ease_ink(img, limit=300):
+    """Cap total ink of a CMYK image by easing only C, M and Y where it is over the limit. Returns (image, share changed)."""
+    import numpy as np
+    a = np.asarray(img).astype('float32'); s = a[..., :3].sum(2); m = limit*2.55 - a[..., 3]; k = np.where(s > m, m/np.maximum(s, 1), 1)
+    a = a.copy(); a[..., :3] *= k[..., None]; return Image.fromarray(a.round().clip(0, 255).astype('uint8'), 'CMYK'), float((k < 1).mean())

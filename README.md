@@ -1,32 +1,60 @@
 # Print-ready packaging
 
-A Claude skill that turns a customer's packaging or label design into print-ready sheets and ink plates.
+A Claude skill for printers. Give Claude a customer's label, card or packaging design, and get back a print-ready sheet and a preview of each ink plate.
 
-**You get**
-- A vector print PDF: labels repeated on a sheet, 3 mm bleed, crop marks, CMYK plus spot inks
-- A plate PDF with one page per ink (3 label sizes x 5 inks = 15 plates)
-- A check that the sheets still match the original artwork, ink by ink
+**[Download the skill (ZIP)](https://github.com/asadzaffar/print-ready-packaging/raw/main/print-ready-packaging.zip)**
+
+Use this link, not GitHub's green **Code > Download ZIP** button. That one renames the folder, and Claude may refuse it.
+
+## Set up (once)
+
+1. In Claude, go to **Settings > Capabilities** and turn on **Code execution and file creation** (it may be called **Create and edit files**).
+2. Click **Plugins** in the sidebar, then **Add > Upload plugin**, and choose the ZIP.
+   If you see **Customize** instead: **Customize > Skills > + > Create skill > Upload a skill**.
+
+Menus change now and then. The current steps are in [Claude's help page](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
 
 ## Use it
 
-1. Download this repo as a ZIP (Code > Download ZIP) and add it to Claude as a skill, if your plan or organization allows custom skills. For Claude Code, clone it into `~/.claude/skills/print-ready-packaging`.
-2. Share a design and ask Claude to make it print ready.
+Start a new chat, attach the customer's file, and say what you need:
 
-A finished AI or PDF label goes straight to sheets and plates. A flat picture has to be rebuilt first, so Claude asks for the size, legal text, barcode number, certificates and logo files.
+> Make this print ready. 2 up, offset, 18 x 23 sheet cut in half.
+
+> 3 sizes, 5 colours (CMYK + Blue). Give me the plates.
+
+> The customer only sent this picture. What do I need from them?
+
+| Customer sends | What happens |
+|---|---|
+| AI or PDF, finished | Checked, laid out, split into plates |
+| Photoshop (PSD) | Bleed added, text made sharp and black-only, ink reduced, laid out |
+| Only a picture (PNG/JPG) | Claude asks for the missing details, then rebuilds the label for your approval |
+
+**Tell Claude, if you know:** final size, how many up, press sheet size, gripper, number of inks, paper (coated or uncoated).
+
+## You get
+
+- **Print PDF** with 3 mm bleed, crop marks, registration marks and colour bar. This is the one to print from.
+- **Plates PDF** with one page per ink, to check before spending money on plates
+- A list of problems found in the customer's file
+
+## Before you make plates
+
+- Have the plate maker open the print PDF and approve a proof. Colours on screen are only a guide.
+- The plates PDF is a 600 dpi preview without halftone dots; the plate maker's software adds those.
+- Trapping (ink overlap) is mostly left to the plate maker.
+- Check all text, barcodes and certification logos with the customer. Claude does not invent missing ones.
+- Rebuilding from a picture alone is the least tested part. Check it closely.
 
 ## Scripts
 
 | Script | Does |
 |---|---|
-| `setup.sh` | Installs Ghostscript and the Python packages (Debian/Ubuntu) |
-| `inspect_art.py` | Reports page size, inks, image resolution, crop marks |
-| `label_kit.py` | Helpers to rebuild a label: outlined text (Urdu included), EAN-13, CMYK photos |
-| `impose.py` | Repeats one label on a sheet with bleed and marks |
-| `check_label.py` | Compares the sheet with the source label |
-| `plates.py` | Splits the sheets into one page per ink |
+| `setup.sh` | Installs the free tools it needs |
+| `inspect_art.py` | Reports size, inks, resolution, layers and crop marks |
+| `label_kit.py` | Rebuilds labels: sharp black text, Urdu, barcodes, CMYK photos, ink limit |
+| `impose.py` | Lays copies out on the press sheet with bleed and marks |
+| `check_label.py` | Proves the sheet matches the label, ink by ink |
+| `plates.py` | Makes one page per ink |
 
-## Limits
-
-- Plate PDFs are 600 dpi previews without halftone dots, and no trapping is added.
-- Rebuilding a label from a picture has only been tested on a small sample.
-- Have the plate maker check the file and approve a proof before making plates.
+Do not upload customer artwork to this repo. It is public.

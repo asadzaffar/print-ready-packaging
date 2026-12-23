@@ -5,6 +5,28 @@ import pymupdf, pikepdf
 from PIL import Image
 f = sys.argv[1]; out = sys.argv[2] if len(sys.argv) > 2 else None
 mm = lambda p: round(p / 72 * 25.4, 2)
+if f.lower().endswith(('.psd', '.psb')):
+    import struct
+    from psd_tools import PSDImage
+    p = PSDImage.open(f); w, h = p.size; d = open(f, 'rb').read(8000000); i = d.find(b'8BIM\x03\xed'); ppi = struct.unpack('>I', d[i+12:i+16])[0] / 65536 if i > 0 else 0
+    print(f'PHOTOSHOP {w}x{h}px {p.color_mode.name} {ppi:.0f} ppi' + (f' = {w/ppi*25.4:.1f} x {h/ppi*25.4:.1f} mm' if ppi else '') + ': route C')
+    def walk(g, n=1):
+        for l in g:
+            print('  ' * n + l.kind, repr(l.name)[:60], l.bbox, '' if l.visible else 'HIDDEN', repr(l.text)[:90] if l.kind == 'type' else '')
+            if l.is_group(): walk(l, n + 1)
+    walk(p); im = Image.open(f)   # the flattened picture Photoshop saved
+    if im.mode == 'CMYK':
+        import numpy as np
+        a = np.asarray(im) / 2.55; t = a.sum(2); e = a[[0, -1]].reshape(-1, 4).mean(0).round().tolist()
+        print(f'  total ink: max {t.max():.0f}%, over 300% on {(t > 300).mean()*100:.2f}% of the area; top/bottom edge average CMYK {e}')
+    else: print('  NOT CMYK: convert with the customer profile and show the colour shift')
+    if out:
+        os.makedirs(out, exist_ok=True); prof = im.info.get('icc_profile'); r = im
+        if im.mode == 'CMYK' and prof:
+            import io; from PIL import ImageCms
+            r = ImageCms.profileToProfile(im, ImageCms.ImageCmsProfile(io.BytesIO(prof)), ImageCms.createProfile('sRGB'), outputMode='RGB')
+        r = r.convert('RGB'); r.thumbnail((1600, 1600)); r.save(f'{out}/psd.png')
+    sys.exit()
 if f.lower().rsplit('.', 1)[-1] in ('png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'bmp'):
     im = Image.open(f); w, h = im.size
     print(f'FLAT IMAGE {w}x{h}px mode={im.mode}: route B. Sharp at 300 dpi only up to {w/300*25.4:.0f} x {h/300*25.4:.0f} mm')
